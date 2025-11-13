@@ -27,6 +27,7 @@ def error_handler(func):
                 cls.logger.success(
                     f"Парсер завершил работу! Время работы: {str(timedelta(seconds=time.time() - start_time))}"
                 )
+                cls.database.close()
                 return result
             except KeyboardInterrupt:
                 raise

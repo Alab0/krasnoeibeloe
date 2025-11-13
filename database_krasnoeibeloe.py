@@ -15,6 +15,7 @@ class Database:
         self.prices_valid_for = prices_valid_for
         self.geo_valid_for = geo_valid_for
         self.dbname = store_name
+        self._conn = self.conn(self.dbname)
         self.sku_items = self.select_from_sku()
         self.geo_items = self.select_from_geo()
         self.prices_items = self.select_from_prices()
@@ -36,13 +37,37 @@ class Database:
                 conn.close()
             logger.success(f"Создана база {self.dbname!r}")
             return self.conn(self.dbname)
+        
+    def close(self):
+        try:
+            if self._conn:
+                self._conn.close()
+                logger.info("Соединение с БД закрыто.")
+        except Exception:
+            pass
+            
+    def _ensure_connection(self):
+        try:
+            with self._conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        except Exception:
+            logger.warning("Соединение потеряно. Переподключаюсь...")
+            try:
+                self._conn.close()
+            except:
+                pass
+            self._conn = self.conn(self.dbname)
+            logger.success("Соединение восстановлено.")
+                
 
     def execute(self, query: str, params: list = None) -> tuple[bool, list]:
         params = params or []
         is_updated = False
         query_type = query.strip().upper().split()[0]
         table_name = query.strip().split()[2]
-        with closing(self.conn(self.dbname)) as conn, closing(conn.cursor()) as cur:
+        self._ensure_connection()
+        conn = self._conn
+        with closing(conn.cursor()) as cur:
             method = cur.executemany if params and isinstance(params[0], (list, tuple)) else cur.execute
             if query_type == "INSERT" and "ON CONFLICT" in query.upper():
                 modified_query = query.replace(";", "") + " RETURNING (xmax = 0) AS is_inserted;"
